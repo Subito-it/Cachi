@@ -5,6 +5,7 @@ import Vaux
 
 struct ResultsStatRouteHTML: Routable {
     static let path: String = "/html/results_stat"
+    private static let branchPickerLimit = 20
 
     let method = HTTPMethod.GET
     let description: String = "Stats of results in html"
@@ -27,8 +28,12 @@ struct ResultsStatRouteHTML: Routable {
         let selectedTarget = queryItems.first(where: { $0.name == "target" })?.value ?? allTargets.first!
         var rawSelectedDevice = queryItems.first(where: { $0.name == "device" })?.value
         let rawWindowSize = queryItems.first(where: { $0.name == "window_size" })?.value ?? ""
-        let allBranches = State.shared.allBranches()
-        let selectedBranch = queryItems.first(where: { $0.name == "branch" })?.value.flatMap { allBranches.contains($0) ? $0 : nil }
+        let selectedBranch = queryItems.first(where: { $0.name == "branch" })?.value.flatMap { $0.isEmpty ? nil : $0 }
+        var branches = State.shared.recentBranches(limit: Self.branchPickerLimit)
+        if let selectedBranch, !branches.contains(selectedBranch) {
+            // Keep an older branch selectable when the URL asks for it.
+            branches.append(selectedBranch)
+        }
 
         let backUrl = components.queryItems?.backUrl ?? ""
 
@@ -58,7 +63,7 @@ struct ResultsStatRouteHTML: Routable {
             }
             body {
                 div {
-                    div { floatingHeaderHTML(targets: allTargets, selectedTarget: selectedTarget, devices: allDevices.map(\.description), selectedDevice: rawSelectedDevice!, branches: allBranches, selectedBranch: selectedBranch, typeFilter: typeFilter, windowSize: windowSize, backUrl: backUrl) }.class("sticky-top").id("top-bar")
+                    div { floatingHeaderHTML(targets: allTargets, selectedTarget: selectedTarget, devices: allDevices.map(\.description), selectedDevice: rawSelectedDevice!, branches: branches, selectedBranch: selectedBranch, typeFilter: typeFilter, windowSize: windowSize, backUrl: backUrl) }.class("sticky-top").id("top-bar")
                     div { resultsTableHTML(testStats: testStats, selectedTarget: selectedTarget, selectedDevice: rawSelectedDevice!, selectedBranch: selectedBranch, statType: typeFilter, backUrl: backUrl) }
                 }.class("main-container background")
                 script(filepath: Filepath(name: ScriptRoute.resultStatsUrlString(), path: ""))
@@ -133,6 +138,7 @@ struct ResultsStatRouteHTML: Routable {
             columnGroup(styles: [TableColumnStyle(span: 1, styles: [StyleAttribute(key: "wrap-word", value: "break-word")]),
                                  TableColumnStyle(span: 2, styles: [StyleAttribute(key: "width", value: "105px")]),
                                  TableColumnStyle(span: 1, styles: [StyleAttribute(key: "width", value: "80px")]),
+                                 TableColumnStyle(span: 1, styles: [StyleAttribute(key: "width", value: "110px")]),
                                  TableColumnStyle(span: 1, styles: [StyleAttribute(key: "width", value: "140px")])])
 
             tableRow {
@@ -140,6 +146,7 @@ struct ResultsStatRouteHTML: Routable {
                 tableHeadData { "Success Min" }.alignment(.left).scope(.column).class("row dark-bordered-container")
                 tableHeadData { "Success Max" }.alignment(.left).scope(.column).class("row dark-bordered-container")
                 tableHeadData { "Avg" }.alignment(.left).scope(.column).class("row dark-bordered-container")
+                tableHeadData { "Last failure" }.alignment(.left).scope(.column).class("row dark-bordered-container")
                 tableHeadData { "Success ratio" }.alignment(.left).scope(.column).class("row dark-bordered-container")
 
             }.id("table-header")
@@ -166,6 +173,9 @@ struct ResultsStatRouteHTML: Routable {
                         }.alignment(.left).class("row indent1")
                         tableData {
                             div { hoursMinutesSeconds(in: testStat.average_s) }
+                        }.alignment(.left).class("row indent1")
+                        tableData {
+                            div { testStat.last_failure_timestamp.map { DateFormatter.dayFormatter.string(from: Date(timeIntervalSince1970: $0)) } ?? "-" }
                         }.alignment(.left).class("row indent1")
                         tableData {
                             div { progress {}.attr("max", "1").attr("value", testStat.success_ratio.description).style([StyleAttribute(key: "width", value: "100px")]) }

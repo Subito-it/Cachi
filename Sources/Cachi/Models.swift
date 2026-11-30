@@ -27,6 +27,8 @@ struct ResultBundle: Codable {
         var failure_count: Int
         var success_ratio: Double
         var execution_sequence: String
+        /// Seconds since 1970 of the newest failed execution in the window, nil when none failed.
+        var last_failure_timestamp: TimeInterval?
     }
 
     struct Test: Codable, Hashable {

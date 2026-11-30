@@ -156,10 +156,12 @@ struct TestStatRouteHTML: Routable {
 
         return table {
             columnGroup(styles: [TableColumnStyle(span: 1, styles: [StyleAttribute(key: "wrap-word", value: "break-word")]),
+                                 TableColumnStyle(span: 1, styles: [StyleAttribute(key: "width", value: "160px")]),
                                  TableColumnStyle(span: 1, styles: [StyleAttribute(key: "width", value: "100px")])])
 
             tableRow {
                 tableHeadData { "Test" }.alignment(.left).scope(.column).class("row dark-bordered-container indent1")
+                tableHeadData { "Date" }.alignment(.left).scope(.column).class("row dark-bordered-container")
                 tableHeadData { "Duration" }.alignment(.left).scope(.column).class("row dark-bordered-container")
             }.id("table-header")
 
@@ -186,6 +188,9 @@ struct TestStatRouteHTML: Routable {
                                     }
                                 }
                             }.class("row indent1")
+                            tableData {
+                                div { run.startDate.map { DateFormatter.fullDateFormatter.string(from: $0) } ?? "" }
+                            }.alignment(.left).class("row indent1")
                             tableData {
                                 div { hoursMinutesSeconds(in: test.duration) }
                             }.alignment(.left).class("row indent1")

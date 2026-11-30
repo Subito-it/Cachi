@@ -596,6 +596,7 @@ final class ResultStore {
         let identifier: String
         let branchName: String?
         let commitHash: String?
+        let startDate: Date?
         var tests: [ResultBundle.Test]
     }
 
@@ -633,6 +634,7 @@ final class ResultStore {
                 result.append(TestHistoryRun(identifier: identifier,
                                              branchName: row.string("run_branch"),
                                              commitHash: row.string("run_commit_hash"),
+                                             startDate: row.date("run_start_date"),
                                              tests: [test]))
             }
         }
@@ -680,14 +682,18 @@ final class ResultStore {
             }
     }
 
-    /// The branches of the stored runs, most runs first. Runs without a branch are left out.
-    func allBranches() -> [String] {
+    /// The `limit` branches with the most recent runs, sorted by name. Runs without a branch are left out.
+    func recentBranches(limit: Int) -> [String] {
         database.query("""
-        SELECT branch, COUNT(*) AS run_count FROM result_bundle
-        WHERE branch IS NOT NULL AND branch <> ''
-        GROUP BY branch
-        ORDER BY run_count DESC, branch ASC;
-        """).compactMap { $0.string("branch") }
+        SELECT branch FROM (
+            SELECT branch, MAX(test_start_date) AS last_start_date FROM result_bundle
+            WHERE branch IS NOT NULL AND branch <> ''
+            GROUP BY branch
+            ORDER BY last_start_date DESC, branch ASC
+            LIMIT ?
+        )
+        ORDER BY branch COLLATE NOCASE ASC, branch ASC;
+        """, [.integer(Int64(limit))]).compactMap { $0.string("branch") }
     }
 
     struct StatsTest {
@@ -697,6 +703,7 @@ final class ResultStore {
         var name: String
         var deviceModel: String
         var deviceOs: String
+        var startDate: Date?
         var duration: Double
         var status: ResultBundle.Test.Status
 
@@ -716,7 +723,7 @@ final class ResultStore {
         var tests = [StatsTest]()
         database.forEachRow("""
         SELECT t.route_identifier, t.summary_identifier, t.target_name, t.group_name, t.name, t.device_model,
-               t.device_os, t.duration, t.status
+               t.device_os, t.start_date, t.duration, t.status
         FROM test t \(branchJoin)
         WHERE t.target_name = ? AND t.device_model = ? AND t.device_os = ?
           AND t.group_name <> 'System Failures'
@@ -781,6 +788,7 @@ final class ResultStore {
             name: row.string("name") ?? "",
             deviceModel: row.string("device_model") ?? "",
             deviceOs: row.string("device_os") ?? "",
+            startDate: row.date("start_date"),
             duration: row.double("duration") ?? 0,
             status: ResultBundle.Test.Status(rawValue: row.string("status") ?? "failure") ?? .failure
         )

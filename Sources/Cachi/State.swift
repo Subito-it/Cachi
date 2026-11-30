@@ -105,8 +105,9 @@ class State {
         resultStore?.allTargets() ?? []
     }
 
-    func allBranches() -> [String] {
-        resultStore?.allBranches() ?? []
+    /// The `limit` branches with the most recent runs, sorted by name.
+    func recentBranches(limit: Int) -> [String] {
+        resultStore?.recentBranches(limit: limit) ?? []
     }
 
     func allDevices(in target: String) -> [Device] {
@@ -368,6 +369,7 @@ class State {
             var maxSuccessDuration: Double = 0
             var minFailureDuration: Double = .greatestFiniteMagnitude
             var maxFailureDuration: Double = 0
+            var lastFailureDate: Date?
 
             init(groupName: String, testName: String, firstSummaryIdentifier: String) {
                 self.groupName = groupName
@@ -406,6 +408,10 @@ class State {
                 testStat.failureDuration += test.duration
                 testStat.minFailureDuration = min(testStat.minFailureDuration, test.duration)
                 testStat.maxFailureDuration = max(testStat.maxFailureDuration, test.duration)
+                // Executions come newest first, so the first failure is the latest one.
+                if testStat.lastFailureDate == nil {
+                    testStat.lastFailureDate = test.startDate
+                }
             }
         }
 
@@ -439,7 +445,8 @@ class State {
                                                     failure_max_s: stat.maxFailureDuration,
                                                     failure_count: stat.failureCount,
                                                     success_ratio: successRatio,
-                                                    execution_sequence: stat.executionSequence.map { $0 ? "S" : "F" }.joined())
+                                                    execution_sequence: stat.executionSequence.map { $0 ? "S" : "F" }.joined(),
+                                                    last_failure_timestamp: stat.lastFailureDate?.timeIntervalSince1970)
             result.append(resultStat)
         }
 

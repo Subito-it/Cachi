@@ -426,10 +426,12 @@ class State {
             let successRatio = 1.0 - failureRatio / totalWeight
 
             let averageDuration = Double(stat.successDuration + stat.failureDuration) / Double(stat.successCount + stat.failureCount)
+            let successAverageDuration = stat.successCount > 0 ? stat.successDuration / Double(stat.successCount) : 0
             let resultStat = ResultBundle.TestStats(first_summary_identifier: stat.firstSummaryIdentifier,
                                                     group_name: stat.groupName,
                                                     test_name: stat.testName,
                                                     average_s: averageDuration,
+                                                    success_average_s: successAverageDuration,
                                                     success_min_s: stat.minSuccessDuration == .greatestFiniteMagnitude ? 0 : stat.minSuccessDuration,
                                                     success_max_s: stat.maxSuccessDuration,
                                                     success_count: stat.successCount,

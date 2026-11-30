@@ -29,7 +29,7 @@ Legend for the "Data source" column:
 Notes:
 - `/v1/test`, `/v1/teststats`, `/v1/result` use the **raw URL query** (`req.url.query`) as the identifier, not a named parameter. `/v2/teststats` uses a named `id=`.
 - `/v1/teststats` caps history at ~50 matching runs (indexed by `route_identifier`) and averages over the most recent few; `/v1/results_stat` uses a sliding window (default 20).
-- `/v1/results_stat` with `branch=` only counts the executions of the runs of that branch (the `branchName` of the xcresult Info.plist), so the window holds that branch's newest executions.
+- `/v1/results_stat` with `branch=` only counts the executions of the runs of that branch (the `branchName` of the xcresult Info.plist), so the window holds that branch's newest executions. Each entry reports `average_s` over every execution and `success_average_s` over the successful ones.
 
 ## HTML pages (server-rendered with Vaux)
 

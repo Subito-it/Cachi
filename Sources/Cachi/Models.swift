@@ -18,6 +18,7 @@ struct ResultBundle: Codable {
         var group_name: String
         var test_name: String
         var average_s: TimeInterval
+        var success_average_s: TimeInterval
         var success_min_s: Double
         var success_max_s: Double
         var success_count: Int

@@ -301,9 +301,11 @@ struct ScriptRoute: Routable {
         """
                     function updateLocation() {
                         const currentParams = new URLSearchParams(window.location.search);
+                        const branchSelect = document.getElementById('branch');
                         const updatedParams = [
                             ['target', document.getElementById('target').value],
                             ['device', document.getElementById('device').value],
+                            ['branch', branchSelect ? branchSelect.value : ''],
                             ['type', currentParams.get('type') || ''],
                             ['window_size', document.getElementById('filter-input').value]
                         ];
@@ -320,6 +322,11 @@ struct ScriptRoute: Routable {
                     document.getElementById('device').onchange = function() {
                         updateLocation();
                     };
+                    if (document.getElementById('branch')) {
+                        document.getElementById('branch').onchange = function() {
+                            updateLocation();
+                        };
+                    }
                     document.getElementById('filter-input').onkeydown = function(e) {
                         if (e.keyCode == 13) {
                             updateLocation();

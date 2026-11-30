@@ -27,6 +27,8 @@ struct ResultsStatRouteHTML: Routable {
         let selectedTarget = queryItems.first(where: { $0.name == "target" })?.value ?? allTargets.first!
         var rawSelectedDevice = queryItems.first(where: { $0.name == "device" })?.value
         let rawWindowSize = queryItems.first(where: { $0.name == "window_size" })?.value ?? ""
+        let allBranches = State.shared.allBranches()
+        let selectedBranch = queryItems.first(where: { $0.name == "branch" })?.value.flatMap { allBranches.contains($0) ? $0 : nil }
 
         let backUrl = components.queryItems?.backUrl ?? ""
 
@@ -46,7 +48,7 @@ struct ResultsStatRouteHTML: Routable {
 
         let windowSize = Int(rawWindowSize) ?? State.defaultStatWindowSize
 
-        let testStats = State.shared.resultsTestStats(target: selectedTarget, device: selectedDevice, type: typeFilter, windowSize: windowSize)
+        let testStats = State.shared.resultsTestStats(target: selectedTarget, device: selectedDevice, type: typeFilter, windowSize: windowSize, branch: selectedBranch)
 
         let document = html {
             head {
@@ -56,8 +58,8 @@ struct ResultsStatRouteHTML: Routable {
             }
             body {
                 div {
-                    div { floatingHeaderHTML(targets: allTargets, selectedTarget: selectedTarget, devices: allDevices.map(\.description), selectedDevice: rawSelectedDevice!, typeFilter: typeFilter, windowSize: windowSize, backUrl: backUrl) }.class("sticky-top").id("top-bar")
-                    div { resultsTableHTML(testStats: testStats, selectedTarget: selectedTarget, selectedDevice: rawSelectedDevice!, statType: typeFilter, backUrl: backUrl) }
+                    div { floatingHeaderHTML(targets: allTargets, selectedTarget: selectedTarget, devices: allDevices.map(\.description), selectedDevice: rawSelectedDevice!, branches: allBranches, selectedBranch: selectedBranch, typeFilter: typeFilter, windowSize: windowSize, backUrl: backUrl) }.class("sticky-top").id("top-bar")
+                    div { resultsTableHTML(testStats: testStats, selectedTarget: selectedTarget, selectedDevice: rawSelectedDevice!, selectedBranch: selectedBranch, statType: typeFilter, backUrl: backUrl) }
                 }.class("main-container background")
                 script(filepath: Filepath(name: ScriptRoute.resultStatsUrlString(), path: ""))
             }
@@ -77,7 +79,7 @@ struct ResultsStatRouteHTML: Routable {
         return components.url!.absoluteString
     }
 
-    private func floatingHeaderHTML(targets: [String], selectedTarget: String, devices: [String], selectedDevice: String, typeFilter: ResultBundle.TestStatsType, windowSize: Int, backUrl: String) -> HTML {
+    private func floatingHeaderHTML(targets: [String], selectedTarget: String, devices: [String], selectedDevice: String, branches: [String], selectedBranch: String?, typeFilter: ResultBundle.TestStatsType, windowSize: Int, backUrl: String) -> HTML {
         div {
             div {
                 div {
@@ -100,6 +102,14 @@ struct ResultsStatRouteHTML: Routable {
                         option { device }.attr(device == selectedDevice ? "selected" : "", nil)
                     }
                 }.id("device")
+                if !branches.isEmpty {
+                    select {
+                        option { "All branches" }.attr("value", "").attr(selectedBranch == nil ? "selected" : "", nil)
+                        forEach(branches) { branch in
+                            option { branch }.attr("value", branch).attr(branch == selectedBranch ? "selected" : "", nil)
+                        }
+                    }.id("branch")
+                }
                 "&nbsp;&nbsp;"
                 span {
                     span { "Window size" }.id("filter-placeholder")
@@ -111,14 +121,14 @@ struct ResultsStatRouteHTML: Routable {
                 .style([.init(key: "width", value: "140px")])
 
                 "&nbsp;&nbsp;&nbsp;&nbsp;"
-                link(url: "\(currentUrl(selectedTarget: selectedTarget, selectedDevice: selectedDevice, statType: .flaky, backUrl: backUrl))") { ResultBundle.TestStatsType.flaky.rawValue.capitalized }.class(typeFilter == .flaky ? "button-selected" : "button")
-                link(url: "\(currentUrl(selectedTarget: selectedTarget, selectedDevice: selectedDevice, statType: .slowest, backUrl: backUrl))") { ResultBundle.TestStatsType.slowest.rawValue.capitalized }.class(typeFilter == .slowest ? "button-selected" : "button")
-                link(url: "\(currentUrl(selectedTarget: selectedTarget, selectedDevice: selectedDevice, statType: .fastest, backUrl: backUrl))") { ResultBundle.TestStatsType.fastest.rawValue.capitalized }.class(typeFilter == .fastest ? "button-selected" : "button")
+                link(url: "\(currentUrl(selectedTarget: selectedTarget, selectedDevice: selectedDevice, selectedBranch: selectedBranch, statType: .flaky, backUrl: backUrl))") { ResultBundle.TestStatsType.flaky.rawValue.capitalized }.class(typeFilter == .flaky ? "button-selected" : "button")
+                link(url: "\(currentUrl(selectedTarget: selectedTarget, selectedDevice: selectedDevice, selectedBranch: selectedBranch, statType: .slowest, backUrl: backUrl))") { ResultBundle.TestStatsType.slowest.rawValue.capitalized }.class(typeFilter == .slowest ? "button-selected" : "button")
+                link(url: "\(currentUrl(selectedTarget: selectedTarget, selectedDevice: selectedDevice, selectedBranch: selectedBranch, statType: .fastest, backUrl: backUrl))") { ResultBundle.TestStatsType.fastest.rawValue.capitalized }.class(typeFilter == .fastest ? "button-selected" : "button")
             }.class("row light-bordered-container indent2")
         }
     }
 
-    private func resultsTableHTML(testStats: [ResultBundle.TestStats], selectedTarget: String, selectedDevice: String, statType: ResultBundle.TestStatsType, backUrl: String) -> HTML {
+    private func resultsTableHTML(testStats: [ResultBundle.TestStats], selectedTarget: String, selectedDevice: String, selectedBranch: String?, statType: ResultBundle.TestStatsType, backUrl: String) -> HTML {
         table {
             columnGroup(styles: [TableColumnStyle(span: 1, styles: [StyleAttribute(key: "wrap-word", value: "break-word")]),
                                  TableColumnStyle(span: 2, styles: [StyleAttribute(key: "width", value: "105px")]),
@@ -138,7 +148,7 @@ struct ResultsStatRouteHTML: Routable {
                 HTMLBuilder.buildBlock(
                     tableRow {
                         tableData {
-                            link(url: TestStatRouteHTML.urlString(testSummaryIdentifier: testStat.first_summary_identifier, source: nil, backUrl: currentUrl(selectedTarget: selectedTarget, selectedDevice: selectedDevice, statType: statType, backUrl: backUrl))) {
+                            link(url: TestStatRouteHTML.urlString(testSummaryIdentifier: testStat.first_summary_identifier, source: nil, branch: selectedBranch, backUrl: currentUrl(selectedTarget: selectedTarget, selectedDevice: selectedDevice, selectedBranch: selectedBranch, statType: statType, backUrl: backUrl))) {
                                 div {
                                     image(url: ImageRoute.grayTestImageUrl())
                                         .attr("title", "Test stats")
@@ -166,11 +176,12 @@ struct ResultsStatRouteHTML: Routable {
         }.style([StyleAttribute(key: "table-layout", value: "fixed")])
     }
 
-    private func currentUrl(selectedTarget: String, selectedDevice: String, statType: ResultBundle.TestStatsType, backUrl: String) -> String {
+    private func currentUrl(selectedTarget: String, selectedDevice: String, selectedBranch: String?, statType: ResultBundle.TestStatsType, backUrl: String) -> String {
         var components = URLComponents(string: Self.path)!
         components.queryItems = [
             .init(name: "target", value: selectedTarget),
             .init(name: "device", value: selectedDevice),
+            .init(name: "branch", value: selectedBranch),
             .init(name: "back_url", value: backUrl.hexadecimalRepresentation),
             .init(name: type(of: statType).queryName, value: statType.rawValue)
         ]

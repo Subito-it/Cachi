@@ -602,13 +602,14 @@ final class ResultStore {
     /// The matching attempts from the most recent runs containing one logical test. This query is
     /// deliberately specialized for the HTML history page: it joins the small amount of run
     /// presentation metadata to only the requested test rows instead of reconstructing every test
-    /// and every derived collection in each run.
-    func testHistory(routeIdentifier: String, limit: Int) -> [TestHistoryRun] {
+    /// and every derived collection in each run. A non-nil `branch` keeps only the runs of that branch.
+    func testHistory(routeIdentifier: String, limit: Int, branch: String? = nil) -> [TestHistoryRun] {
+        let branchFilter = branch == nil ? "" : "AND r.branch = ?"
         let rows = database.query("""
         WITH recent_runs AS (
             SELECT DISTINCT t.result_identifier AS identifier, r.test_start_date
             FROM test t JOIN result_bundle r ON r.identifier = t.result_identifier
-            WHERE t.route_identifier = ?
+            WHERE t.route_identifier = ? \(branchFilter)
             ORDER BY r.test_start_date DESC
             LIMIT ?
         )
@@ -618,7 +619,7 @@ final class ResultStore {
         JOIN result_bundle r ON r.identifier = rr.identifier
         JOIN test t ON t.result_identifier = rr.identifier AND t.route_identifier = ?
         ORDER BY r.test_start_date DESC, t.id ASC;
-        """, [.text(routeIdentifier), .integer(Int64(limit)), .text(routeIdentifier)])
+        """, [.text(routeIdentifier)] + (branch.map { [.text($0)] } ?? []) + [.integer(Int64(limit)), .text(routeIdentifier)])
 
         var result = [TestHistoryRun]()
         var indexByIdentifier = [String: Int]()
@@ -679,6 +680,16 @@ final class ResultStore {
             }
     }
 
+    /// The branches of the stored runs, most runs first. Runs without a branch are left out.
+    func allBranches() -> [String] {
+        database.query("""
+        SELECT branch, COUNT(*) AS run_count FROM result_bundle
+        WHERE branch IS NOT NULL AND branch <> ''
+        GROUP BY branch
+        ORDER BY run_count DESC, branch ASC;
+        """).compactMap { $0.string("branch") }
+    }
+
     struct StatsTest {
         var summaryIdentifier: String?
         var targetName: String
@@ -696,19 +707,21 @@ final class ResultStore {
 
     /// The newest `windowSize` executions of each logical test for a target/device. Rows are visited
     /// incrementally so the discarded portion of retained history never becomes a second Swift array.
-    func statsTests(target: String, deviceModel: String, deviceOs: String, windowSize: Int) -> [StatsTest] {
+    /// A non-nil `branch` keeps only the executions of that branch's runs.
+    func statsTests(target: String, deviceModel: String, deviceOs: String, windowSize: Int, branch: String? = nil) -> [StatsTest] {
         guard windowSize > 0 else { return [] }
 
+        let branchJoin = branch == nil ? "" : "JOIN result_bundle r ON r.identifier = t.result_identifier AND r.branch = ?"
         var countsByRoute = [String: Int]()
         var tests = [StatsTest]()
         database.forEachRow("""
-        SELECT route_identifier, summary_identifier, target_name, group_name, name, device_model,
-               device_os, duration, status
-        FROM test
-        WHERE target_name = ? AND device_model = ? AND device_os = ?
-          AND group_name <> 'System Failures'
-        ORDER BY start_date DESC;
-        """, [.text(target), .text(deviceModel), .text(deviceOs)]) { row in
+        SELECT t.route_identifier, t.summary_identifier, t.target_name, t.group_name, t.name, t.device_model,
+               t.device_os, t.duration, t.status
+        FROM test t \(branchJoin)
+        WHERE t.target_name = ? AND t.device_model = ? AND t.device_os = ?
+          AND t.group_name <> 'System Failures'
+        ORDER BY t.start_date DESC;
+        """, (branch.map { [.text($0)] } ?? []) + [.text(target), .text(deviceModel), .text(deviceOs)]) { row in
             guard let routeIdentifier = row.string("route_identifier") else { return }
             let count = countsByRoute[routeIdentifier, default: 0]
             guard count < windowSize else { return }

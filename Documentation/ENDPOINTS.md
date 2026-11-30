@@ -24,11 +24,12 @@ Legend for the "Data source" column:
 | `/v1/session_logs` | `?id=<test_summary_identifier>` | App / runner / session stdout logs for one test | read-through |
 | `/v1/teststats` | `?<md5>` where md5 = `MD5(target-suite-name-model-os)` | Per-test execution history/averages | computed |
 | `/v2/teststats` | `?id=<test_summary_identifier>` | Same as v1 but keyed by summary id (resolves the route id internally) | computed |
-| `/v1/results_stat` | `?target=&device_model=&device_os=&type=[flaky\|slowest\|fastest\|slowest_flaky]&window_size=` | Ranked stats across runs | computed |
+| `/v1/results_stat` | `?target=&device_model=&device_os=&type=[flaky\|slowest\|fastest\|slowest_flaky]&window_size=&branch=` | Ranked stats across runs | computed |
 
 Notes:
 - `/v1/test`, `/v1/teststats`, `/v1/result` use the **raw URL query** (`req.url.query`) as the identifier, not a named parameter. `/v2/teststats` uses a named `id=`.
 - `/v1/teststats` caps history at ~50 matching runs (indexed by `route_identifier`) and averages over the most recent few; `/v1/results_stat` uses a sliding window (default 20).
+- `/v1/results_stat` with `branch=` only counts the executions of the runs of that branch (the `branchName` of the xcresult Info.plist), so the window holds that branch's newest executions.
 
 ## HTML pages (server-rendered with Vaux)
 
@@ -39,8 +40,8 @@ Notes:
 | `/html/result` | `?id=` | Run detail (passed/failed/retried/crashes) | SQLite |
 | `/html/test` | `?id=` | Single test detail: steps, screenshots, attachments | read-through |
 | `/html/session_logs` | `?id=` (diagnostics id) | App / runner / session stdout logs | read-through (blob store → live `xcresulttool graph`) |
-| `/html/teststats` | `?id=` | Per-test stats page | computed |
-| `/html/results_stat` | target/device/type | Stats overview page | computed |
+| `/html/teststats` | `?id=&branch=` | Per-test stats page, optionally restricted to one branch's runs | computed |
+| `/html/results_stat` | target/device/type/window_size/branch | Stats overview page; the branch picker only shows when some run has a branch | computed |
 | `/html/coverage` | `?id=` | Coverage summary for a run | live (coverage json) |
 | `/html/coverage-file` | `?id=` | Per-file coverage detail | live (split coverage html) |
 

@@ -91,8 +91,8 @@ class State {
     }
 
     /// Matching attempts from the most recent runs containing one logical test, newest first.
-    func testHistory(routeIdentifier: String, limit: Int) -> [ResultStore.TestHistoryRun] {
-        resultStore?.testHistory(routeIdentifier: routeIdentifier, limit: limit) ?? []
+    func testHistory(routeIdentifier: String, limit: Int, branch: String? = nil) -> [ResultStore.TestHistoryRun] {
+        resultStore?.testHistory(routeIdentifier: routeIdentifier, limit: limit, branch: branch) ?? []
     }
 
     /// Lightweight per-run summaries (newest first) for the results-list endpoints. Reads only
@@ -103,6 +103,10 @@ class State {
 
     func allTargets() -> [String] {
         resultStore?.allTargets() ?? []
+    }
+
+    func allBranches() -> [String] {
+        resultStore?.allBranches() ?? []
     }
 
     func allDevices(in target: String) -> [Device] {
@@ -350,7 +354,7 @@ class State {
         }
     }
 
-    func resultsTestStats(target: String, device: Device, type: ResultBundle.TestStatsType, windowSize: Int?) -> [ResultBundle.TestStats] {
+    func resultsTestStats(target: String, device: Device, type: ResultBundle.TestStatsType, windowSize: Int?, branch: String? = nil) -> [ResultBundle.TestStats] {
         class RawTestStats {
             var groupName: String
             var testName: String
@@ -373,7 +377,7 @@ class State {
         }
 
         let windowSize = windowSize ?? Self.defaultStatWindowSize
-        let deviceTests = resultStore?.statsTests(target: target, deviceModel: device.model, deviceOs: device.os, windowSize: windowSize) ?? []
+        let deviceTests = resultStore?.statsTests(target: target, deviceModel: device.model, deviceOs: device.os, windowSize: windowSize, branch: branch) ?? []
 
         var stats = [String: RawTestStats]()
 

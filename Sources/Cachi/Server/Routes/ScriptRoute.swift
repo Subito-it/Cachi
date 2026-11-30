@@ -300,13 +300,18 @@ struct ScriptRoute: Routable {
     private func scriptResulsStat() -> String {
         """
                     function updateLocation() {
-                        const currentLocation = window.location;
-                        const params = new URLSearchParams(currentLocation.search)
-                        const typeParam = params.get('test')
+                        const currentParams = new URLSearchParams(window.location.search);
+                        const updatedParams = [
+                            ['target', document.getElementById('target').value],
+                            ['device', document.getElementById('device').value],
+                            ['type', currentParams.get('type') || ''],
+                            ['window_size', document.getElementById('filter-input').value]
+                        ];
 
-                        const updatedParams = `target=${document.getElementById('target').value}&device=${document.getElementById('device').value}&type=typeParam&window_size=${document.getElementById('filter-input').value}`;
-
-                        window.location = '/html/results_stat?' + updatedParams;
+                        window.location = '/html/results_stat?' + updatedParams
+                            .filter(([, value]) => value !== '')
+                            .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
+                            .join('&');
                     }
 
                     document.getElementById('target').onchange = function() {

@@ -302,12 +302,14 @@ struct ScriptRoute: Routable {
                     function updateLocation() {
                         const currentParams = new URLSearchParams(window.location.search);
                         const branchSelect = document.getElementById('branch');
+                        const failedWithinDaysInput = document.getElementById('failed-within-days-input');
                         const updatedParams = [
                             ['target', document.getElementById('target').value],
                             ['device', document.getElementById('device').value],
                             ['branch', branchSelect ? branchSelect.value : ''],
                             ['type', currentParams.get('type') || ''],
-                            ['window_size', document.getElementById('filter-input').value]
+                            ['window_size', document.getElementById('filter-input').value],
+                            ['failed_within_days', failedWithinDaysInput ? failedWithinDaysInput.value : (currentParams.get('failed_within_days') || '')]
                         ];
 
                         window.location = '/html/results_stat?' + updatedParams
@@ -332,6 +334,13 @@ struct ScriptRoute: Routable {
                             updateLocation();
                         }
                     };
+                    if (document.getElementById('failed-within-days-input')) {
+                        document.getElementById('failed-within-days-input').onkeydown = function(e) {
+                            if (e.keyCode == 13) {
+                                updateLocation();
+                            }
+                        };
+                    }
         """
     }
 }

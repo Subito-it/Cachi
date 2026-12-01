@@ -34,6 +34,14 @@ class State {
     static let shared = State()
 
     static let defaultStatWindowSize = 20
+    /// Default of the "failed in the last days" filter of the flaky stats page.
+    static let defaultFlakyFailedWithinDays = 10
+
+    /// The start of the last `days` days, nil when `days` doesn't restrict anything (nil or not positive).
+    static func lastFailureSince(days: Int?, now: Date = Date()) -> Date? {
+        guard let days, days > 0 else { return nil }
+        return now.addingTimeInterval(-Double(days) * 24 * 60 * 60)
+    }
 
     /// Optional cap (bytes) on total blob disk usage, set once from the launch argument. When set,
     /// each parse pass evicts whole runs oldest-first until usage is under this limit. nil = no cap.
@@ -355,7 +363,8 @@ class State {
         }
     }
 
-    func resultsTestStats(target: String, device: Device, type: ResultBundle.TestStatsType, windowSize: Int?, branch: String? = nil) -> [ResultBundle.TestStats] {
+    /// - Parameter lastFailureSince: when set, only the tests whose newest failure in the window started at or after this date.
+    func resultsTestStats(target: String, device: Device, type: ResultBundle.TestStatsType, windowSize: Int?, branch: String? = nil, lastFailureSince: Date? = nil) -> [ResultBundle.TestStats] {
         class RawTestStats {
             var groupName: String
             var testName: String
@@ -448,6 +457,10 @@ class State {
                                                     execution_sequence: stat.executionSequence.map { $0 ? "S" : "F" }.joined(),
                                                     last_failure_timestamp: stat.lastFailureDate?.timeIntervalSince1970)
             result.append(resultStat)
+        }
+
+        if let lastFailureSince {
+            result = result.failed(since: lastFailureSince)
         }
 
         switch type {

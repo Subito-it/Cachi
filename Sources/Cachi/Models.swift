@@ -299,3 +299,13 @@ extension ResultBundle.Test {
         return me
     }
 }
+
+extension [ResultBundle.TestStats] {
+    /// The stats of the tests whose newest failure in the window started at or after `date`.
+    func failed(since date: Date) -> Self {
+        filter { stat in
+            guard let lastFailureTimestamp = stat.last_failure_timestamp else { return false }
+            return lastFailureTimestamp >= date.timeIntervalSince1970
+        }
+    }
+}

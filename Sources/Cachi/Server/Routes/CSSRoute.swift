@@ -115,7 +115,7 @@ struct CSSRoute: Routable {
                     width: 100%;
                 }
 
-                #filter-search {
+                #filter-search, .filter-search {
                     display: inline-flex;
                     align-items: center;
                     border: 1px solid;
@@ -123,7 +123,7 @@ struct CSSRoute: Routable {
                     width: 450px;
                 }
 
-                #filter-placeholder {
+                #filter-placeholder, .filter-placeholder {
                     border-top-left-radius: 3px;
                     border-bottom-left-radius: 3px;
                     height: 100%;
@@ -134,7 +134,7 @@ struct CSSRoute: Routable {
                     line-height: 20px;
                 }
 
-                #filter-input {
+                #filter-input, .filter-input {
                     padding-left: 5px;
                     height: 100%;
                     font-size: 100%;
@@ -245,11 +245,11 @@ struct CSSRoute: Routable {
                         margin-right: 4px;
                     }
 
-                    #filter-search {
+                    #filter-search, .filter-search {
                         border-color: rgb(230,230,230);
                     }
 
-                    #filter-placeholder {
+                    #filter-placeholder, .filter-placeholder {
                         background: rgb(230,230,230);
                         color: rgb(90, 90, 90);
                     }
@@ -344,11 +344,11 @@ struct CSSRoute: Routable {
                         margin-right: 4px;
                     }
 
-                    #filter-search {
+                    #filter-search, .filter-search {
                         border-color: rgb(80,80,80);
                     }
 
-                    #filter-placeholder {
+                    #filter-placeholder, .filter-placeholder {
                         background: rgb(80,80,80);
                         color: rgb(165,165,165);
                     }

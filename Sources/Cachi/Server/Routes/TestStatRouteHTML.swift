@@ -37,9 +37,13 @@ struct TestStatRouteHTML: Routable {
 
         // Indexed cross-run lookup returning only this logical test's attempts plus the minimal run
         // metadata rendered below. Retried attempts from the same run stay grouped together.
-        let matchingResults = State.shared.testHistory(routeIdentifier: test.routeIdentifier, limit: 51)
+        let branch = queryItems.first(where: { $0.name == "branch" })?.value.flatMap { $0.isEmpty ? nil : $0 }
+        let matchingResults = State.shared.testHistory(routeIdentifier: test.routeIdentifier, limit: 51, branch: branch)
 
         guard matchingResults.count > 0 else {
+            if let branch {
+                return Response(status: .notFound, body: Response.Body(stringLiteral: "No runs of this test found on branch '\(branch)'"))
+            }
             return Response(status: .notFound, body: Response.Body(stringLiteral: "Something went really wrong..."))
         }
 
@@ -52,7 +56,8 @@ struct TestStatRouteHTML: Routable {
         let failedTestsAverageDuration = failedTests.reduce(0) { $0 + $1.duration } / Double(max(1, failedTests.count))
 
         let successRatio = 100 * Double(successfulTests.count) / Double(matchingResults.count)
-        let testDetail = "Success ratio \(String(format: "%.1f", successRatio))% (\(successfulTests.count) passed, \(failedTests.count) failed)"
+        let branchDetail = branch.map { " on \($0)" } ?? ""
+        let testDetail = "Success ratio \(String(format: "%.1f", successRatio))% (\(successfulTests.count) passed, \(failedTests.count) failed)\(branchDetail)"
 
         let source = queryItems.first(where: { $0.name == "source" })?.value
 
@@ -108,11 +113,12 @@ struct TestStatRouteHTML: Routable {
         return document.httpResponse()
     }
 
-    static func urlString(testSummaryIdentifier: String?, source: String?, backUrl: String) -> String {
+    static func urlString(testSummaryIdentifier: String?, source: String?, branch: String? = nil, backUrl: String) -> String {
         var components = URLComponents(string: path)!
         components.queryItems = [
             .init(name: "id", value: testSummaryIdentifier),
             .init(name: "source", value: source),
+            .init(name: "branch", value: branch),
             .init(name: "back_url", value: backUrl.hexadecimalRepresentation)
         ]
 
@@ -150,10 +156,12 @@ struct TestStatRouteHTML: Routable {
 
         return table {
             columnGroup(styles: [TableColumnStyle(span: 1, styles: [StyleAttribute(key: "wrap-word", value: "break-word")]),
+                                 TableColumnStyle(span: 1, styles: [StyleAttribute(key: "width", value: "160px")]),
                                  TableColumnStyle(span: 1, styles: [StyleAttribute(key: "width", value: "100px")])])
 
             tableRow {
                 tableHeadData { "Test" }.alignment(.left).scope(.column).class("row dark-bordered-container indent1")
+                tableHeadData { "Date" }.alignment(.left).scope(.column).class("row dark-bordered-container")
                 tableHeadData { "Duration" }.alignment(.left).scope(.column).class("row dark-bordered-container")
             }.id("table-header")
 
@@ -180,6 +188,9 @@ struct TestStatRouteHTML: Routable {
                                     }
                                 }
                             }.class("row indent1")
+                            tableData {
+                                div { run.startDate.map { DateFormatter.fullDateFormatter.string(from: $0) } ?? "" }
+                            }.alignment(.left).class("row indent1")
                             tableData {
                                 div { hoursMinutesSeconds(in: test.duration) }
                             }.alignment(.left).class("row indent1")

@@ -18,6 +18,7 @@ struct ResultBundle: Codable {
         var group_name: String
         var test_name: String
         var average_s: TimeInterval
+        var success_average_s: TimeInterval
         var success_min_s: Double
         var success_max_s: Double
         var success_count: Int
@@ -26,6 +27,8 @@ struct ResultBundle: Codable {
         var failure_count: Int
         var success_ratio: Double
         var execution_sequence: String
+        /// Seconds since 1970 of the newest failed execution in the window, nil when none failed.
+        var last_failure_timestamp: TimeInterval?
     }
 
     struct Test: Codable, Hashable {

@@ -300,13 +300,20 @@ struct ScriptRoute: Routable {
     private func scriptResulsStat() -> String {
         """
                     function updateLocation() {
-                        const currentLocation = window.location;
-                        const params = new URLSearchParams(currentLocation.search)
-                        const typeParam = params.get('test')
+                        const currentParams = new URLSearchParams(window.location.search);
+                        const branchSelect = document.getElementById('branch');
+                        const updatedParams = [
+                            ['target', document.getElementById('target').value],
+                            ['device', document.getElementById('device').value],
+                            ['branch', branchSelect ? branchSelect.value : ''],
+                            ['type', currentParams.get('type') || ''],
+                            ['window_size', document.getElementById('filter-input').value]
+                        ];
 
-                        const updatedParams = `target=${document.getElementById('target').value}&device=${document.getElementById('device').value}&type=typeParam&window_size=${document.getElementById('filter-input').value}`;
-
-                        window.location = '/html/results_stat?' + updatedParams;
+                        window.location = '/html/results_stat?' + updatedParams
+                            .filter(([, value]) => value !== '')
+                            .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
+                            .join('&');
                     }
 
                     document.getElementById('target').onchange = function() {
@@ -315,6 +322,11 @@ struct ScriptRoute: Routable {
                     document.getElementById('device').onchange = function() {
                         updateLocation();
                     };
+                    if (document.getElementById('branch')) {
+                        document.getElementById('branch').onchange = function() {
+                            updateLocation();
+                        };
+                    }
                     document.getElementById('filter-input').onkeydown = function(e) {
                         if (e.keyCode == 13) {
                             updateLocation();

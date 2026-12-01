@@ -6,7 +6,7 @@ struct ResultsStatRoute: Routable {
     static let path = "/v1/results_stat"
 
     let method = HTTPMethod.GET
-    let description = #"Test execution statistics on all tests (pass target, device_model (e.g. iPhone 8), device_os (e.g. 14.4) and type [flaky, slowest, fastest])"#
+    let description = #"Test execution statistics on all tests (pass target, device_model (e.g. iPhone 8), device_os (e.g. 14.4) and type [flaky, slowest, fastest]; optionally window_size and branch)"#
 
     func respond(to req: Request) throws -> Response {
         os_log("Results stats request received", log: .default, type: .info)
@@ -19,15 +19,16 @@ struct ResultsStatRoute: Routable {
               let rawStatType = queryItems.first(where: { $0.name == "type" })?.value,
               let statType = ResultBundle.TestStatsType(rawValue: rawStatType)
         else {
-            return Response(status: .notFound, body: Response.Body(stringLiteral: "Not all required parameters provided. Expecting target, device_model, device_os, type. Optionally you can pass the window_size to specify numer of events per test"))
+            return Response(status: .notFound, body: Response.Body(stringLiteral: "Not all required parameters provided. Expecting target, device_model, device_os, type. Optionally you can pass the window_size to specify numer of events per test and the branch to only consider the runs of that branch"))
         }
 
         let rawWindowSize = queryItems.first(where: { $0.name == "window_size" })?.value ?? "" // optional parameter
+        let branch = queryItems.first(where: { $0.name == "branch" })?.value.flatMap { $0.isEmpty ? nil : $0 } // optional parameter
 
         let benchId = benchmarkStart()
         defer { os_log("Results stats for fetched in %fms", log: .default, type: .info, benchmarkStop(benchId)) }
 
-        let stats = State.shared.resultsTestStats(target: targetName, device: .init(model: deviceModel, os: deviceOs), type: statType, windowSize: Int(rawWindowSize))
+        let stats = State.shared.resultsTestStats(target: targetName, device: .init(model: deviceModel, os: deviceOs), type: statType, windowSize: Int(rawWindowSize), branch: branch)
 
         if let bodyData = try? JSONEncoder().encode(stats) {
             return Response(body: Response.Body(data: bodyData))

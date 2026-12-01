@@ -91,8 +91,8 @@ class State {
     }
 
     /// Matching attempts from the most recent runs containing one logical test, newest first.
-    func testHistory(routeIdentifier: String, limit: Int) -> [ResultStore.TestHistoryRun] {
-        resultStore?.testHistory(routeIdentifier: routeIdentifier, limit: limit) ?? []
+    func testHistory(routeIdentifier: String, limit: Int, branch: String? = nil) -> [ResultStore.TestHistoryRun] {
+        resultStore?.testHistory(routeIdentifier: routeIdentifier, limit: limit, branch: branch) ?? []
     }
 
     /// Lightweight per-run summaries (newest first) for the results-list endpoints. Reads only
@@ -103,6 +103,11 @@ class State {
 
     func allTargets() -> [String] {
         resultStore?.allTargets() ?? []
+    }
+
+    /// The `limit` branches with the most recent runs, sorted by name.
+    func recentBranches(limit: Int) -> [String] {
+        resultStore?.recentBranches(limit: limit) ?? []
     }
 
     func allDevices(in target: String) -> [Device] {
@@ -350,7 +355,7 @@ class State {
         }
     }
 
-    func resultsTestStats(target: String, device: Device, type: ResultBundle.TestStatsType, windowSize: Int?) -> [ResultBundle.TestStats] {
+    func resultsTestStats(target: String, device: Device, type: ResultBundle.TestStatsType, windowSize: Int?, branch: String? = nil) -> [ResultBundle.TestStats] {
         class RawTestStats {
             var groupName: String
             var testName: String
@@ -364,6 +369,7 @@ class State {
             var maxSuccessDuration: Double = 0
             var minFailureDuration: Double = .greatestFiniteMagnitude
             var maxFailureDuration: Double = 0
+            var lastFailureDate: Date?
 
             init(groupName: String, testName: String, firstSummaryIdentifier: String) {
                 self.groupName = groupName
@@ -373,7 +379,7 @@ class State {
         }
 
         let windowSize = windowSize ?? Self.defaultStatWindowSize
-        let deviceTests = resultStore?.statsTests(target: target, deviceModel: device.model, deviceOs: device.os, windowSize: windowSize) ?? []
+        let deviceTests = resultStore?.statsTests(target: target, deviceModel: device.model, deviceOs: device.os, windowSize: windowSize, branch: branch) ?? []
 
         var stats = [String: RawTestStats]()
 
@@ -402,6 +408,10 @@ class State {
                 testStat.failureDuration += test.duration
                 testStat.minFailureDuration = min(testStat.minFailureDuration, test.duration)
                 testStat.maxFailureDuration = max(testStat.maxFailureDuration, test.duration)
+                // Executions come newest first, so the first failure is the latest one.
+                if testStat.lastFailureDate == nil {
+                    testStat.lastFailureDate = test.startDate
+                }
             }
         }
 
@@ -422,10 +432,12 @@ class State {
             let successRatio = 1.0 - failureRatio / totalWeight
 
             let averageDuration = Double(stat.successDuration + stat.failureDuration) / Double(stat.successCount + stat.failureCount)
+            let successAverageDuration = stat.successCount > 0 ? stat.successDuration / Double(stat.successCount) : 0
             let resultStat = ResultBundle.TestStats(first_summary_identifier: stat.firstSummaryIdentifier,
                                                     group_name: stat.groupName,
                                                     test_name: stat.testName,
                                                     average_s: averageDuration,
+                                                    success_average_s: successAverageDuration,
                                                     success_min_s: stat.minSuccessDuration == .greatestFiniteMagnitude ? 0 : stat.minSuccessDuration,
                                                     success_max_s: stat.maxSuccessDuration,
                                                     success_count: stat.successCount,
@@ -433,7 +445,8 @@ class State {
                                                     failure_max_s: stat.maxFailureDuration,
                                                     failure_count: stat.failureCount,
                                                     success_ratio: successRatio,
-                                                    execution_sequence: stat.executionSequence.map { $0 ? "S" : "F" }.joined())
+                                                    execution_sequence: stat.executionSequence.map { $0 ? "S" : "F" }.joined(),
+                                                    last_failure_timestamp: stat.lastFailureDate?.timeIntervalSince1970)
             result.append(resultStat)
         }
 

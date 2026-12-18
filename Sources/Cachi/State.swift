@@ -57,6 +57,7 @@ class State {
 
     enum Status { case ready, parsing(progress: Double) }
     private var _state: Status
+    private var parseRequests = ParseRequests()
     var state: Status {
         syncQueue.sync { _state }
     }
@@ -184,9 +185,64 @@ class State {
         return results.sorted(by: { $0.creationDate > $1.creationDate }).map(\.result)
     }
 
-    func parse(baseUrl: URL, depth: Int, mergeResults: Bool) {
-        guard let store = configureStoreIfNeeded(baseUrl: baseUrl) else { return }
+    /// Starts parsing in the background or, when a parse is already running, makes it run one more
+    /// pass once done, so that the bundles added after it searched for them get parsed too.
+    ///
+    /// - Returns: the status when the request arrived
+    @discardableResult
+    func requestParse(baseUrl: URL, depth: Int, mergeResults: Bool) -> Status {
+        let (status, shouldStart) = syncQueue.sync(flags: .barrier) {
+            let status = _state
+            let shouldStart = parseRequests.request()
+            if shouldStart {
+                _state = .parsing(progress: 0)
+            }
+            return (status, shouldStart)
+        }
 
+        if shouldStart {
+            DispatchQueue.global(qos: .userInteractive).async {
+                self.parse(baseUrl: baseUrl, depth: depth, mergeResults: mergeResults)
+            }
+        }
+
+        return status
+    }
+
+    private func parse(baseUrl: URL, depth: Int, mergeResults: Bool) {
+        guard let store = configureStoreIfNeeded(baseUrl: baseUrl) else {
+            syncQueue.sync(flags: .barrier) {
+                parseRequests = ParseRequests()
+                _state = .ready
+            }
+            return
+        }
+
+        var runsPass = true
+        while runsPass {
+            parsePass(store: store, baseUrl: baseUrl, depth: depth, mergeResults: mergeResults)
+            runsPass = syncQueue.sync(flags: .barrier) {
+                let runsAgain = parseRequests.finishPass()
+                if !runsAgain {
+                    _state = .ready
+                }
+                return runsAgain
+            }
+        }
+
+        // Cheap DB hygiene after a parse.
+        syncQueue.sync { database }?.performMaintenance()
+
+        // Deferred, low-priority: extract failure detail + materialize video/log blobs. Off the
+        // parse critical path so a failure flood grows a backlog rather than blocking. Once blobs
+        // are fully materialized, enforce the optional disk-size cap (evict whole runs oldest-first).
+        syncQueue.sync { backgroundIngest }?.runAsync { [weak self] in
+            guard let self, let maxBytes = maxDiskSizeBytes else { return }
+            syncQueue.sync { self.blobStore }?.enforceDiskLimit(maxBytes: maxBytes)
+        }
+    }
+
+    private func parsePass(store: ResultStore, baseUrl: URL, depth: Int, mergeResults: Bool) {
         syncQueue.sync(flags: .barrier) { _state = .parsing(progress: 0) }
 
         var benchId = benchmarkStart()
@@ -219,19 +275,6 @@ class State {
             }
         }
         os_log("Parsed %ld test bundles in %fms", log: .default, type: .info, bundleUrls.count, benchmarkStop(benchId))
-
-        syncQueue.sync(flags: .barrier) { _state = .ready }
-
-        // Cheap DB hygiene after a parse pass.
-        syncQueue.sync { database }?.performMaintenance()
-
-        // Deferred, low-priority: extract failure detail + materialize video/log blobs. Off the
-        // parse critical path so a failure flood grows a backlog rather than blocking. Once blobs
-        // are fully materialized, enforce the optional disk-size cap (evict whole runs oldest-first).
-        syncQueue.sync { backgroundIngest }?.runAsync { [weak self] in
-            guard let self, let maxBytes = maxDiskSizeBytes else { return }
-            syncQueue.sync { self.blobStore }?.enforceDiskLimit(maxBytes: maxBytes)
-        }
     }
 
     func result(identifier: String) -> ResultBundle? {

@@ -11,7 +11,7 @@ The store lives in a `.cachi-data/` directory inside the results path you launch
 ```mermaid
 flowchart TD
     launch["main → Bariloche → RootCommand.run()"]
-    launch --> parse["State.parse() on a background queue"]
+    launch --> parse["State.requestParse() → parse on a background queue"]
     launch --> server["Server.listen() (Vapor, blocking)"]
 
     subgraph Ingestion
@@ -51,7 +51,7 @@ There are two cooperating subsystems:
 - `RootCommand.run()` (`Sources/Cachi/Commands/RootCommand.swift`):
   - Resolves the base search path, parse depth (default 2), `--merge` flag, optional `--max_disk_size` (MB), and any `--attachment_viewer` mappings.
   - Calls `Cachi.createDataStore(baseUrl:)` to create `.cachi-data/` (+ `blobs/`).
-  - Kicks off `State.shared.parse(...)` on a background `userInteractive` queue.
+  - Kicks off `State.shared.requestParse(...)`, which parses on a background `userInteractive` queue.
   - Constructs `Server` and calls `listen()` (blocking).
 
 Global constants and store locations live in `Cachi.swift`:
@@ -174,7 +174,8 @@ Properties of the background pass:
 `State` (`Sources/Cachi/State.swift`) is the singleton (`State.shared`) every route reads through. Unlike the old design it holds **no in-memory bundle corpus** — it owns the `Database`/`ResultStore`/`BlobStore`/`BackgroundIngest`, lazily configured on first `parse` (which needs the results `baseUrl`), guarded by a concurrent `DispatchQueue`.
 
 Key responsibilities:
-- `parse(...)` — discovery + skip-check + lightweight parse + upsert + async coverage split + maintenance + deferred background ingest + optional disk-limit enforcement.
+- `requestParse(...)` — starts a parse, or, when one is running, makes it run one more pass once done: the requests received during a pass share that extra pass (`ParseRequests`), so the bundles added after a pass searched for them aren't left unparsed, and no two parses ever run concurrently.
+- `parse(...)` — one or more passes of discovery + skip-check + lightweight parse + upsert + async coverage split, then maintenance + deferred background ingest + optional disk-limit enforcement.
 - `pendingResultBundles(...)` — fast identifiers (DB hit, or a quick partial parse) so the UI shows something before full parse.
 - Indexed lookups: `result(identifier:)`, `test(summaryIdentifier:)`, `testWithResultBundle(...)`, `allTargets()`, `allDevices(in:)`, `allTests(in:)`.
 - **Read-through detail**: `testActionSummary` rebuilds from SQLite, else reads live; `testSessionLogs` serves gunzipped blobs, else extracts live and persists; `materializeVideo` prefers the **original high-quality** recording exported from the `.xcresult` and falls back to the transcoded blob once the bundle is pruned.

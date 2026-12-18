@@ -63,7 +63,7 @@ Notes:
 
 | Path | Effect |
 |------|--------|
-| `/v1/parse` | Triggers a background parse of new bundles. Returns `{status: "parsing N% done"}` if already running, else `{status: "ready"}` and kicks off a parse |
+| `/v1/parse` | Triggers a background parse of new bundles. Returns `{status: "ready"}` and kicks off a parse, or `{status: "parsing N% done"}` if one is already running: that parse then runs another pass once done, so the bundles added meanwhile are parsed too |
 | `/v1/kill` | Quits the Cachi process |
 
 > `/v1/reset` was removed: with the persistent SQLite store it would destroy history that can't be

@@ -46,9 +46,7 @@ class RootCommand: Command {
             State.shared.maxDiskSizeBytes = maxDiskSizeMB * 1_000_000
         }
 
-        DispatchQueue.global(qos: .userInteractive).async {
-            State.shared.parse(baseUrl: baseUrl, depth: parseDepth, mergeResults: mergeResults)
-        }
+        State.shared.requestParse(baseUrl: baseUrl, depth: parseDepth, mergeResults: mergeResults)
 
         let server = Server(port: port.value!,
                             baseUrl: baseUrl,
